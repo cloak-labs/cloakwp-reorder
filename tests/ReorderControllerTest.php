@@ -49,6 +49,19 @@ final class ReorderControllerTest extends TestCase
     $this->assertSame('cloakwp/reorder/updated', WpStubs::$didActions[0]['hook']);
   }
 
+  public function testFailedWritesRollBackWithoutPublishingACompletionEvent(): void
+  {
+    $table = new FakePostsTable([4, 5, 6]);
+    $table->failWrite = true;
+    $response = $this->controller($table)->handle(new WP_REST_Request([
+      'post_type' => 'project', 'ids' => [6, 5, 4], 'paged' => 1,
+    ]));
+    self::assertSame(500, $response->data['status']);
+    self::assertSame(1, $table->rollbacks);
+    self::assertSame(0, $table->commits);
+    self::assertSame([], WpStubs::$didActions);
+  }
+
   public function testForbiddenWhenARowCannotBeEdited(): void
   {
     unset(WpStubs::$caps['edit_post:5']);

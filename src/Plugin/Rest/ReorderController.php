@@ -104,6 +104,12 @@ final class ReorderController
         $e->getMessage(),
         ['status' => 400],
       );
+    } catch (\RuntimeException $e) {
+      return new WP_Error(
+        'reorder_save_failed',
+        __('Could not save the new order. Reload the list and try again.', 'reorder'),
+        ['status' => 500],
+      );
     }
 
     do_action('cloakwp/reorder/updated', $postType, $sequence->ids());

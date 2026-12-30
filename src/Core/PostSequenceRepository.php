@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CloakWP\Reorder\Core;
 
+use InvalidArgumentException;
 use Throwable;
 
 final class PostSequenceRepository
