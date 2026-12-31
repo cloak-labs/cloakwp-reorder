@@ -21,6 +21,28 @@ final class WpdbPostsTableTest extends TestCase
     unset($GLOBALS['wpdb']);
   }
 
+  public function testFailedWritesAndLocksAbortTheTransaction(): void
+  {
+    foreach (['START TRANSACTION', 'lock', 'update', 'COMMIT'] as $operation) {
+      $db = $GLOBALS['wpdb'] = new FakeWpdb();
+      $db->failure = $operation;
+      try {
+        (new \CloakWP\Reorder\Core\PostSequenceRepository())->applyPage('page', [5, 4], 1, 2);
+        self::fail("Expected $operation to fail.");
+      } catch (\RuntimeException $exception) {
+        self::assertSame([], WpStubs::$cleanedPostIds);
+        self::assertSame($operation === 'START TRANSACTION' ? $operation : 'ROLLBACK', end($db->commands));
+      }
+    }
+  }
+
+  public function testZeroRowsChangedIsSuccessful(): void
+  {
+    $GLOBALS['wpdb']->affected = 0;
+    (new \CloakWP\Reorder\Core\PostSequenceRepository())->applyPage('page', [4, 5], 1, 2);
+    self::assertSame(['START TRANSACTION', 'COMMIT'], $GLOBALS['wpdb']->commands);
+  }
+
   public function testPersistRenumbersMenuOrderAndClearsPostCaches(): void
   {
     $table = new WpdbPostsTable();
@@ -40,19 +62,37 @@ final class WpdbPostsTableTest extends TestCase
 
 final class FakeWpdb
 {
+  public string $failure = '';
+  public int $affected = 1;
+  public array $commands = [];
+
+  public function query($sql): bool
+  {
+    $this->commands[] = $sql;
+    return $this->failure !== $sql;
+  }
+
+  public function prepare($sql, ...$args): string { return $sql; }
+
+  public function get_col($sql): array
+  {
+    $this->last_error = $this->failure === 'lock' ? 'lock failed' : '';
+    return [4, 5];
+  }
+
   public string $posts = 'wp_posts';
   public string $last_error = '';
 
   /** @var list<array{ID: int, menu_order: int}> */
   public array $updates = [];
 
-  public function update($table, $data, $where, $format = null, $whereFormat = null): int
+  public function update($table, $data, $where, $format = null, $whereFormat = null): int|false
   {
     $this->updates[] = [
       'ID' => (int) $where['ID'],
       'menu_order' => (int) $data['menu_order'],
     ];
 
-    return 1;
+    return $this->failure === 'update' ? false : $this->affected;
   }
 }

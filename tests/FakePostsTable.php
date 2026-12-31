@@ -12,6 +12,7 @@ final class FakePostsTable implements PostsTable
   /** @var list<int> */
   public array $ids;
 
+  public bool $failWrite = false;
   public int $begins = 0;
   public int $commits = 0;
   public int $rollbacks = 0;
@@ -33,6 +34,9 @@ final class FakePostsTable implements PostsTable
 
   public function persist(Sequence $sequence): void
   {
+    if ($this->failWrite) {
+      throw new \RuntimeException('Simulated write failure.');
+    }
     $this->ids = $sequence->ids();
     $this->persisted[] = $sequence->ids();
   }
